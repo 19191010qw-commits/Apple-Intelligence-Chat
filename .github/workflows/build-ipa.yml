@@ -1,0 +1,63 @@
+name: Build Unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check Xcode and Project
+        run: |
+          xcodebuild -version
+          ls -la
+
+      - name: Build Unsigned App
+        run: |
+          PROJ=$(ls -d *.xcodeproj | head -n 1)
+          echo "Using project: $PROJ"
+          LIST_OUT=$(xcodebuild -list -project "$PROJ")
+          echo "$LIST_OUT"
+          SCHEME=$(echo "$LIST_OUT" | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag' | head -n 1 | sed 's/^[[:space:]]*//')
+          if [ -n "$SCHEME" ]; then
+            echo "Building with scheme: $SCHEME"
+            xcodebuild \
+              -project "$PROJ" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+          else
+            TARGET=$(echo "$LIST_OUT" | awk '/Targets:/{flag=1;next}/^$/{flag=0}flag' | head -n 1 | sed 's/^[[:space:]]*//')
+            echo "Building with target: $TARGET"
+            xcodebuild \
+              -project "$PROJ" \
+              -target "$TARGET" \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+          fi
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -r Apple-Intelligence-Chat-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Apple-Intelligence-Chat-IPA
+          path: Apple-Intelligence-Chat-unsigned.ipa
